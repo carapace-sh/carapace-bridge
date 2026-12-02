@@ -41,7 +41,7 @@ func ActionClick(command ...string) carapace.Action {
 			current := c.Value
 
 			compLine := command[0] + " " + shlex.Join(append(args, current), shlex.Zsh)
-			c.Setenv(fmt.Sprintf("_%v_COMPLETE", strings.ToUpper(command[0])), "zsh_complete")
+			c.Setenv(fmt.Sprintf("_%v_COMPLETE", strings.ToUpper(strings.NewReplacer("-", "_", ".", "_").Replace(command[0]))), "zsh_complete")
 			c.Setenv("COMP_WORDS", compLine)
 			c.Setenv("COMP_CWORD", strconv.Itoa(len(args)+1))
 			return carapace.ActionExecCommand(command[0])(func(output []byte) carapace.Action {
