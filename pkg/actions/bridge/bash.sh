@@ -15,7 +15,8 @@ COMP_POINT=${#COMP_LINE}
 
 __load_completion "${COMP_WORDS[0]}"
 
-$"$(complete -p "${COMP_WORDS[0]}" | sed -r 's/.* -F ([^ ]+).*/\1/')"
+func="$(complete -p "${COMP_WORDS[0]}" | sed -r 's/.* -F ([^ ]+).*/\1/')"
+"$func" "${COMP_WORDS[0]}" "${COMP_WORDS[COMP_CWORD]}" "${COMP_WORDS[COMP_CWORD-1]}"
 
 for i in "${COMPREPLY[@]}"; do
   if [[ -d "${i}" && "${i}" != */ ]]; then
