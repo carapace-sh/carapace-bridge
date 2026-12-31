@@ -3,16 +3,38 @@ package bridge
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/carapace-sh/carapace"
 	"github.com/spf13/cobra"
 )
 
+const maxDelegationDepth = 32
+
+// guardDelegation bounds nested completion delegation: every spawn of a
+// completion process increments `CARAPACE_DEPTH` in the environment of the
+// child, and exceeding maxDelegationDepth returns an error message instead.
+// Without it, a delegation cycle (e.g. carapace-bin#4041 where `docker build`
+// bridged back into itself) fork-bombs the system. Self-embedding and mutual
+// bridges remain unaffected as long as they stay below the cap.
+func guardDelegation(c *carapace.Context) (carapace.Action, bool) {
+	depth, _ := strconv.Atoi(c.Getenv("CARAPACE_DEPTH"))
+	if depth >= maxDelegationDepth {
+		return carapace.ActionMessage("completion delegation too deep"), true
+	}
+	c.Setenv("CARAPACE_DEPTH", strconv.Itoa(depth+1))
+	return carapace.Action{}, false
+}
+
 // ActionCarapace bridges https://github.com/carapace-sh/carapace
 func ActionCarapace(command ...string) carapace.Action {
 	return actionCommand(command...)(func(command ...string) carapace.Action {
 		return carapace.ActionCallback(func(c carapace.Context) carapace.Action {
+			if a, guarded := guardDelegation(&c); guarded {
+				return a
+			}
+
 			args := []string{"_carapace", "export", ""}
 			args = append(args, command[1:]...)
 			args = append(args, c.Args...)
@@ -22,7 +44,7 @@ func ActionCarapace(command ...string) carapace.Action {
 					return carapace.ActionValues()
 				}
 				return carapace.ActionImport(output)
-			})
+			}).Invoke(c).ToA() // invoke with c so `CARAPACE_DEPTH` reaches the child
 		})
 	})
 }
@@ -31,6 +53,10 @@ func ActionCarapace(command ...string) carapace.Action {
 func ActionCarapaceBin(command ...string) carapace.Action {
 	return actionCommand(command...)(func(command ...string) carapace.Action {
 		return carapace.ActionCallback(func(c carapace.Context) carapace.Action {
+			if a, guarded := guardDelegation(&c); guarded {
+				return a
+			}
+
 			cmd := "carapace"
 			if executable, err := os.Executable(); err == nil && filepath.Base(executable) == "carapace" {
 				cmd = executable // workaround for sandbox tests: directly call executable which was built with "go run"
@@ -45,7 +71,7 @@ func ActionCarapaceBin(command ...string) carapace.Action {
 					return carapace.ActionFiles()
 				}
 				return carapace.ActionImport(output)
-			})
+			}).Invoke(c).ToA() // invoke with c so `CARAPACE_DEPTH` reaches the child
 		})
 	})
 }
@@ -76,10 +102,14 @@ func actionCommand(command ...string) func(f func(command ...string) carapace.Ac
 	}
 }
 
-// ActionCarapace bridges macros exposed with https://github.com/carapace-sh/carapace-bin
+// ActionMacro bridges macros exposed with https://github.com/carapace-sh/carapace-bin
 func ActionMacro(command ...string) carapace.Action {
 	return actionCommand(command...)(func(command ...string) carapace.Action {
 		return carapace.ActionCallback(func(c carapace.Context) carapace.Action {
+			if a, guarded := guardDelegation(&c); guarded {
+				return a
+			}
+
 			args := []string{"_carapace", "macro"}
 			args = append(args, command[1:]...)
 			args = append(args, c.Args...)
@@ -90,11 +120,11 @@ func ActionMacro(command ...string) carapace.Action {
 				return carapace.ActionExecCommand(command[0], "_carapace", "macro")(func(output []byte) carapace.Action {
 					lines := strings.Split(string(output), "\n")
 					return carapace.ActionValues(lines[:len(lines)-1]...).MultiParts(".")
-				})
+				}).Invoke(c).ToA()
 			default:
 				return carapace.ActionExecCommand(command[0], args...)(func(output []byte) carapace.Action {
 					return carapace.ActionImport(output)
-				}).Shift(1)
+				}).Invoke(c).ToA().Shift(1)
 			}
 		})
 	})
