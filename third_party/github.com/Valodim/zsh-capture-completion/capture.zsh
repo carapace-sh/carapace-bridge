@@ -22,10 +22,16 @@ setopt rcquotes
 PROMPT=
 
 # load completion system
-# carapace-bridge: use dedicated dump path and source user .zshrc for fpath changes
+# carapace-bridge: use dedicated dump path, source user .zshrc and load XDG site-functions
+typeset -U fpath
 oldfpath="$fpath"
 autoload -U compinit && compinit -d "${CARAPACE_BRIDGE_CONFIG_HOME:-$HOME/.config}/carapace/bridge/zsh/.zcompdump_capture"
 source "${CARAPACE_BRIDGE_CONFIG_HOME:-$HOME/.config}/carapace/bridge/zsh/.zshrc"
+for __dir in ${(s.:.)XDG_DATA_DIRS}; do
+    if [[ -n "$__dir" && -d "$__dir/zsh/site-functions" ]]; then
+        fpath+=("$__dir/zsh/site-functions")
+    fi
+done
 [[ "$oldfpath" != "$fpath" ]] && compinit # second call to adopt any changes to fpath
 
 
