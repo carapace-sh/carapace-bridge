@@ -1,7 +1,7 @@
 setopt extendedglob
 
 typeset -U fpath
-for dir in ${(s.:.)XDG_DATA_DIRS}; do
+for dir in ${(s.:.)${XDG_DATA_DIRS:-/usr/local/share:/usr/share}}; do
   if [[ -n "$dir" && -d "$dir/zsh/site-functions" ]]; then
     fpath+=("$dir/zsh/site-functions")
   fi
